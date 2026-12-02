@@ -60,13 +60,15 @@ H5 账号服务端会 trim 并转为小写，格式为 2–64 位英文字母或
 | GET | `/api/app/accounts` | 当前用户未删除账户 |
 | POST | `/api/app/accounts` | `name`、`kind`、资金账户可带符号的 `balanceCents`，或信贷账户 `creditLimitCents`/可带符号的 `currentDebtCents`（欠款可超过额度），可选 `includedInNetAsset` |
 | GET | `/api/app/accounts/{id}` | 当前用户账户详情 |
-| PUT | `/api/app/accounts/{id}` | 编辑名称、金额和净资产标识；账户类型不可修改 |
+| PUT | `/api/app/accounts/{id}` | 编辑名称、金额和净资产标识；账户类型不可修改。已有资金账户的余额差额为正时记一笔收入，为负时记一笔支出，为零时不记账 |
 | PUT | `/api/app/accounts/{id}/order` | `targetAccountId`、双方当前 `expectedSortOrder`/`targetExpectedSortOrder`、`idempotencyKey`；锁定并交换同类账户顺序 |
 | DELETE | `/api/app/accounts/{id}` | 写入删除审计字段并逻辑删除；当前没有独立停用状态 |
 | GET | `/api/app/accounts/{id}/transactions?type=&page=&pageSize=` | 账户流水分页，页大小服务端限制为 1–100 |
 | POST | `/api/app/accounts/{id}/repayments` | `fundAccountId`、`amountCents`、`idempotencyKey`；目标 `{id}` 必须为信贷账户；来源资金账户余额允许低于 0，金额仍不得超过当前正向欠款 |
 
 数据库没有账户名称唯一索引，但当前 `AccountService` 对同一用户的有效账户执行重名校验；接口返回的 `status=ACTIVE` 是 VO 展示字段，不是 `asset_account` 的物理列。
+
+编辑资金账户时以事务锁定后的余额为基准，账户保存和差额账单同时成功或回滚。差额账单记在当前北京时间，备注为「账户余额调整」，计入普通收支统计。新建账户的初始余额和信贷账户欠款编辑不生成账单。
 
 ### 账单与退款
 

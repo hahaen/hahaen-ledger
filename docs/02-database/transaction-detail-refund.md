@@ -42,7 +42,7 @@
 | `user_id` | `BIGINT` | NOT NULL | 所属用户，外键关联 `app_user.id`；Service 必须使用当前会话用户。 |
 | `transaction_no` | `VARCHAR(64)` | NOT NULL | 唯一账单记录编号，不能为空白。 |
 | `transaction_type` | `VARCHAR(16)` | NOT NULL | 只允许 `EXPENSE`、`INCOME`、`TRANSFER`、`REPAYMENT`。退款不占用取值。 |
-| `original_amount` | `BIGINT` | NOT NULL | 原始金额，单位为分；大于 0，最大对应 ¥999,999,999.99。 |
+| `original_amount` | `BIGINT` | NOT NULL | 原始金额，单位为分；大于 0。普通账单上限为 ¥999,999,999.99，V13 允许系统生成的资金账户余额调整账单超过该上限。 |
 | `amount` | `BIGINT` | NOT NULL | 当前有效金额，单位为分；`0 <= amount <= original_amount`。 |
 | `has_refund` | `TINYINT` | NOT NULL DEFAULT 0 | 只允许 0/1；0 时要求 `amount=original_amount`，1 表示曾有退款。 |
 | `account_id` | `BIGINT` | NULL | 仅支出/收入使用；支出可关联资金或信贷账户，收入必须为资金账户；其他类型必须为空。 |

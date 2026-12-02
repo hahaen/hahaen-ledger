@@ -19,11 +19,13 @@ import com.hahaen.ledger.transaction.vo.TransactionPageVO;
 import com.hahaen.ledger.transaction.vo.TransactionVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -40,6 +42,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TransactionService {
     public static final long MAX_CENTS = 99_999_999_999L;
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
+    private static final String BALANCE_ADJUSTMENT_KEY_PREFIX = "balance-adjustment:";
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
     private static final Set<String> TYPES = Set.of("EXPENSE", "INCOME", "TRANSFER", "REPAYMENT");
 
@@ -95,13 +99,7 @@ public class TransactionService {
         LocalDateTime occurredAt = parseOccurredAt(request.occurredAt());
         Map<Long, AssetAccount> accounts = lockAccounts(userId, requestAccountIds(type, request));
         validateAccountShape(type, request, accounts);
-        TransactionDetail transaction = new TransactionDetail();
-        transaction.setUserId(userId);
-        transaction.setTransactionNo("TRX-" + UUID.randomUUID());
-        transaction.setTransactionType(type);
-        transaction.setOriginalAmount(amount);
-        transaction.setAmount(amount);
-        transaction.setHasRefund(0);
+        TransactionDetail transaction = newTransaction(userId, type, amount);
         transaction.setAccountId(request.accountId());
         transaction.setFromAccountId(request.fromAccountId());
         transaction.setToAccountId(request.toAccountId());
@@ -111,6 +109,33 @@ public class TransactionService {
         transactionMapper.insert(transaction);
         applyImpact(transaction, amount, accounts, 1);
         return toVO(transaction);
+    }
+
+    /** 余额由持有账户行锁的调用方保存，这里只写入对应账单。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordFundBalanceAdjustment(long userId, long accountId, long previousBalance, long targetBalance) {
+        long difference = Math.subtractExact(targetBalance, previousBalance);
+        if (difference == 0) return;
+        String type = difference > 0 ? "INCOME" : "EXPENSE";
+        TransactionDetail transaction = newTransaction(userId, type, Math.absExact(difference));
+        transaction.setAccountId(accountId);
+        transaction.setOccurredAt(LocalDateTime.now(BUSINESS_ZONE));
+        transaction.setNote("账户余额调整");
+        transaction.setIdempotencyKey(BALANCE_ADJUSTMENT_KEY_PREFIX + UUID.randomUUID());
+        if (transactionMapper.insert(transaction) != 1) {
+            throw new BusinessException("BALANCE_ADJUSTMENT_FAILED", "余额调整账单保存失败，请重试");
+        }
+    }
+
+    private static TransactionDetail newTransaction(long userId, String type, long amount) {
+        TransactionDetail transaction = new TransactionDetail();
+        transaction.setUserId(userId);
+        transaction.setTransactionNo("TRX-" + UUID.randomUUID());
+        transaction.setTransactionType(type);
+        transaction.setOriginalAmount(amount);
+        transaction.setAmount(amount);
+        transaction.setHasRefund(0);
+        return transaction;
     }
 
     @Transactional

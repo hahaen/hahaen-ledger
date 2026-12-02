@@ -5,6 +5,7 @@ import com.hahaen.ledger.account.entity.AssetAccount;
 import com.hahaen.ledger.account.mapper.AssetAccountMapper;
 import com.hahaen.ledger.common.exception.BusinessException;
 import com.hahaen.ledger.common.security.CurrentUser;
+import com.hahaen.ledger.transaction.service.TransactionService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -15,6 +16,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class AccountServiceTest {
+    private final TransactionService transactions = mock(TransactionService.class);
+
     @Test
     void deletesWithAuditAndRejectsMissingOrOtherUsersAccount() {
         var mapper = mock(AssetAccountMapper.class);
@@ -24,7 +27,7 @@ class AccountServiceTest {
         try (MockedStatic<CurrentUser> current = mockStatic(CurrentUser.class)) {
             current.when(CurrentUser::id).thenReturn(7L);
             current.when(CurrentUser::optionalId).thenReturn(7L);
-            var service = new AccountService(mapper); service.delete(11L);
+            var service = new AccountService(mapper, transactions); service.delete(11L);
             assertEquals(1, account.getDeleted()); assertEquals(7L, account.getDeletedBy());
             assertThrows(BusinessException.class, () -> service.delete(11L));
             assertThrows(BusinessException.class, () -> service.delete(99L));
@@ -38,7 +41,7 @@ class AccountServiceTest {
         when(mapper.selectOwnedForUpdate(11L, 7L)).thenReturn(account(11L, "资金", "FUND", 1));
         try (MockedStatic<CurrentUser> current = mockStatic(CurrentUser.class)) {
             current.when(CurrentUser::id).thenReturn(7L);
-            assertThrows(BusinessException.class, () -> new AccountService(mapper).delete(11L));
+            assertThrows(BusinessException.class, () -> new AccountService(mapper, transactions).delete(11L));
         }
     }
 
@@ -46,7 +49,7 @@ class AccountServiceTest {
     void createsFundAccountWithFundOnlyAmountColumns() {
         AssetAccountMapper mapper = mock(AssetAccountMapper.class);
         doAnswer(invocation -> { AssetAccount value = invocation.getArgument(0); value.setId(11L); return 1; }).when(mapper).insert(any(AssetAccount.class));
-        AccountService service = new AccountService(mapper);
+        AccountService service = new AccountService(mapper, transactions);
         try (MockedStatic<CurrentUser> ignored = mockStatic(CurrentUser.class)) {
             ignored.when(CurrentUser::id).thenReturn(7L);
             var result = service.create(new AccountRequest("微信", "FUND", 12_345L, 99L, 99L, true));
@@ -67,7 +70,7 @@ class AccountServiceTest {
         AssetAccountMapper mapper = mock(AssetAccountMapper.class);
         doAnswer(invocation -> { AssetAccount value = invocation.getArgument(0); value.setId(12L); return 1; })
                 .when(mapper).insert(any(AssetAccount.class));
-        AccountService service = new AccountService(mapper);
+        AccountService service = new AccountService(mapper, transactions);
         try (MockedStatic<CurrentUser> ignored = mockStatic(CurrentUser.class)) {
             ignored.when(CurrentUser::id).thenReturn(7L);
             var result = service.create(new AccountRequest("透支账户", "FUND", -12_345L, null, null, true));
@@ -78,7 +81,7 @@ class AccountServiceTest {
     @Test
     void acceptsNegativeCreditBalanceAndDebtAboveLimit() {
         AssetAccountMapper mapper = mock(AssetAccountMapper.class);
-        AccountService service = new AccountService(mapper);
+        AccountService service = new AccountService(mapper, transactions);
         AssetAccount existing = account(11L, "信用卡", "CREDIT", 1);
         existing.setTotalLimitCent(10_000L);
         existing.setCurrentDebtCent(0L);
@@ -98,7 +101,7 @@ class AccountServiceTest {
         AssetAccountMapper mapper = mock(AssetAccountMapper.class);
         doAnswer(invocation -> { AssetAccount value = invocation.getArgument(0); value.setId(13L); return 1; })
                 .when(mapper).insert(any(AssetAccount.class));
-        AccountService service = new AccountService(mapper);
+        AccountService service = new AccountService(mapper, transactions);
         try (MockedStatic<CurrentUser> ignored = mockStatic(CurrentUser.class)) {
             ignored.when(CurrentUser::id).thenReturn(7L);
             var result = service.create(new AccountRequest("信用卡", "CREDIT", null, 10_000L, 10_001L, true));
@@ -111,7 +114,7 @@ class AccountServiceTest {
     void rejectsCrossUserAccountEvenWhenIdExists() {
         AssetAccountMapper mapper = mock(AssetAccountMapper.class);
         when(mapper.selectOwnedForUpdate(99L, 7L)).thenReturn(null);
-        AccountService service = new AccountService(mapper);
+        AccountService service = new AccountService(mapper, transactions);
         try (MockedStatic<CurrentUser> ignored = mockStatic(CurrentUser.class)) {
             ignored.when(CurrentUser::id).thenReturn(7L);
             assertThrows(BusinessException.class, () -> service.update(99L, new AccountRequest("账户", "FUND", 1L, null, null, true)));
@@ -125,7 +128,7 @@ class AccountServiceTest {
         AssetAccount second = account(20L, "银行卡", "FUND", 2);
         when(mapper.selectOwnedForUpdate(10L, 7L)).thenReturn(first);
         when(mapper.selectOwnedForUpdate(20L, 7L)).thenReturn(second);
-        AccountService service = new AccountService(mapper);
+        AccountService service = new AccountService(mapper, transactions);
         var request = new com.hahaen.ledger.account.dto.AccountOrderRequest(10L, 2, 1, "order-20-10-2-1");
         try (MockedStatic<CurrentUser> ignored = mockStatic(CurrentUser.class)) {
             ignored.when(CurrentUser::id).thenReturn(7L);

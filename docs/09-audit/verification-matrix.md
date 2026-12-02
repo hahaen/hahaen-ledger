@@ -250,7 +250,7 @@
 | V3/V4 Entity 与数据库字段 | `AssetAccount`、`TransactionDetail`、`TransactionRefund` 与对应 Migration | PASS（静态核对） |
 | 当前用户与逻辑删除过滤 | `CurrentUser`、各 Service/Mapper 查询和删除逻辑 | PARTIAL（静态代码通过；真实跨用户 DB 查询未跑） |
 | 账户名称规则 | V3 无数据库唯一索引；`AccountService.assertNameAvailable` 校验有效账户重名 | PARTIAL（存在并发唯一性竞态） |
-| 账户余额/欠款直接编辑 | `AccountService.update` 直接更新账户金额，没有余额补齐流水模型 | PARTIAL（缺少可追溯校准流水） |
+| 账户余额/欠款编辑 | `AccountService.update` 与 V13 开发环境集成用例验证资金账户非零差额收支与回滚；信贷账户直接更新欠款 | PASS（真实 DEV MySQL） |
 | H5 认证接口 | `AuthController`、`H5AuthService`、`CaptchaService`、`PasswordCryptoService` | PASS（代码存在） |
 | 后端 Profile 文件日志目录 | `application-dev.yml` 与 `application-prod.yml` 分别通过 `logging.file.path` 设置开发、生产目录；`LoggingProfileConfigTest` 断言通过 | PARTIAL（真实环境文件写入未执行） |
 | H5 与个人中心账号规则 | `AuthPage.vue`、`profile.vue`、`H5AuthService`、`ProfileService`；账号仅 2–64 位英文字母或数字，前端过滤且后端拒绝绕过 | PASS（前后端测试） |

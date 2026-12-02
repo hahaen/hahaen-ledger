@@ -9,6 +9,7 @@ import com.hahaen.ledger.account.vo.AccountVO;
 import com.hahaen.ledger.common.exception.BusinessException;
 import com.hahaen.ledger.common.security.AuditSupport;
 import com.hahaen.ledger.common.security.CurrentUser;
+import com.hahaen.ledger.transaction.service.TransactionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ public class AccountService {
     public static final long MAX_CENTS = 99_999_999_999L;
 
     private final AssetAccountMapper accountMapper;
+    private final TransactionService transactionService;
 
     public List<AccountVO> list() {
         return accountMapper.selectActiveByUser(CurrentUser.id()).stream().map(AccountService::toVO).toList();
@@ -58,10 +60,16 @@ public class AccountService {
         if (!type.equals(account.getAccountType())) {
             throw new BusinessException("ACCOUNT_TYPE_IMMUTABLE", "账户类型创建后不能修改");
         }
+        long previousBalance = value(account.getBalanceCent());
         account.setAccountName(name);
         account.setIncludeNetAsset(Boolean.FALSE.equals(request.includedInNetAsset()) ? 0 : 1);
         applyAmounts(account, type, request.balanceCents(), request.creditLimitCents(), request.currentDebtCents());
-        accountMapper.updateById(account);
+        boolean balanceChanged = "FUND".equals(type) && account.getBalanceCent() != previousBalance;
+        int updated = accountMapper.updateById(account);
+        if (balanceChanged) {
+            if (updated != 1) throw new BusinessException("ACCOUNT_UPDATE_FAILED", "账户保存失败，请重试");
+            transactionService.recordFundBalanceAdjustment(userId, id, previousBalance, account.getBalanceCent());
+        }
         return toVO(account);
     }
 
